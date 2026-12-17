@@ -1,0 +1,103 @@
+/* A decorative overhead view. Ball positions illustrate rack vs. play only. */
+.table-art {
+  display: block;
+  position: relative;
+  width: 63%;
+  max-width: 228px;
+  aspect-ratio: 2.04;
+  margin: 0 auto;
+  border-radius: 6% / 12%;
+  background: linear-gradient(95deg,#252629,#444448 20%,#28282a 57%,#403e3e 78%,#232427);
+  box-shadow: inset 0 1px 1px #fff7, inset 0 0 0 1px #0c0d0dd9, 0 2px 0 #131615,
+    0 5px 5px #192a2f21, 0 8px 13px -4px #172b3124;
+  container-type: inline-size;
+}
+.table-art::before, .table-art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.table-art::before {
+  background: linear-gradient(90deg,#a5a7a1 0%,#e2e0d9 5%,transparent 5.3%,transparent 94.7%,#b5b5ae 95%,#666b67),
+    linear-gradient(90deg,transparent 47.2%,#8e918e 47.5%,#d4d4d0 50%,#787b7c 52.5%,transparent 52.8%);
+  mask-image: linear-gradient(black 11%,transparent 11.5%,transparent 88.5%,black 89%);
+  box-shadow: inset 0 0 2px 1px #111b;
+}
+.table-art::after {
+  inset: 0 7%;
+  background: radial-gradient(1px 1px at 50% 4.5%,#faf3cd 70%,transparent),
+    radial-gradient(1px 1px at 50% 95.5%,#faf3cd 70%,transparent);
+  background-size: 14.2857% 100%;
+}
+.blue-felt { --rail:#137e9a; --felt:#29b3d3; --edge:#219dbe; }
+.green-felt {
+  --rail:#107542; --felt:#35ad63; --edge:#229650;
+  background: linear-gradient(80deg,#3e251e,#71402a 26%,#4d281d 55%,#74442d 91%,#3c241e);
+}
+.green-felt::before {
+  background: linear-gradient(90deg,#b8985a,#e3c991 5%,transparent 5.3%,transparent 94.7%,#e3c991 95%,#b29555),
+    linear-gradient(90deg,transparent 47.2%,#a18c5e 47.5%,#fbe3ad 50%,#a68c55 52.5%,transparent 52.8%);
+}
+.cloth {
+  position: absolute;
+  inset: 9% 4.5%;
+  border-radius: 2% / 4%;
+  background: radial-gradient(ellipse at 50% 42%,var(--felt),var(--edge));
+  box-shadow: inset 0 1.5cqw 2cqw -1cqw #0005,inset 0 0 2cqw #0002,
+    0 0 0 1.8cqw var(--rail),0 0 0 2.1cqw #101c1a;
+}
+.cloth::before {
+  content: '';
+  position: absolute;
+  inset: -1.6cqw;
+  border: .4cqw solid #fff2;
+  border-radius: inherit;
+}
+.pocket {
+  position: absolute;
+  border-radius: 100%;
+  width: 4.8%;
+  aspect-ratio: 1;
+  background: #0e1313;
+  box-shadow: 0 .4cqw .45cqw #fff5,inset 0 .9cqw .6cqw #010303;
+  transform: translate(-50%,-50%);
+  z-index: 1;
+}
+.p0,.p3 { left:4.2%; }
+.p1,.p4 { left:50%; width:4.3%; }
+.p2,.p5 { left:95.8%; }
+.p0,.p2 { top:8%; }
+.p1 { top:5.8%; }
+.p3,.p5 { top:92%; }
+.p4 { top:94.2%; }
+.baulk {
+  position: absolute;
+  height: 100%;
+  left: 24%;
+  border-left: .45cqw solid #e6ffe59c;
+}
+.baulk::before {
+  content: '';
+  position: absolute;
+  top: 34%;
+  right: 0;
+  height: 32%;
+  aspect-ratio: .5;
+  border-radius: 100% 0 0 100% / 50% 0 0 50%;
+  border: .45cqw solid #e6ffe59c;
+  border-right: none;
+}
+.ball {
+  position: absolute;
+  width: 3.2%;
+  aspect-ratio: 1;
+  border-radius: 100%;
+  transform: translate(-50%,-50%);
+  background: radial-gradient(circle at 35% 23%,#fffa 0%, transparent 28%),var(--ball);
+  box-shadow: 0 .38cqw .52cqw #1118,inset -.45cqw -.5cqw .6cqw #0004;
+}
+.ball.stripe {
+  background: linear-gradient(30deg,#fff 22%,var(--ball) 23% 74%,#fff 75%);
+}
+.green-felt .ball { width: 2.58%; }
