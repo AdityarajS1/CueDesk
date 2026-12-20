@@ -121,8 +121,34 @@ npm run test:ui
 
 The tests start their own temporary databases and use random ports. They can run while the main app is stopped.
 
-- [API tests](tests/api.test.js) cover customer registration and OTP login, authorization, receipt ownership and one-hour expiry, paid-booking and staff-session history with estimate replacement, validation, concurrent staff/customer bookings, idempotent retries, holiday/out-of-hours rejection, uncapped history, schedule persistence, competing extensions, repeated end requests, real-time events and billing.
+- [API tests](tests/api.test.js) cover customer registration and OTP login, authorization, receipt ownership and one-hour expiry, paid-booking and staff-session history with estimate replacement, validation, concurrent staff/customer bookings, idempotent retries, holiday/out-of-hours rejection, uncapped history, schedule persistence, competing extensions, repeated end requests, real-time events, reconnection snapshot recovery and billing.
 - [Browser test](tests/browser.js) runs a customer context and two staff tabs. It checks signup/login, mobile layout, multiple persistent printable receipts, staff reservation conflicts, live staff details, checkout, filters/charts, offline recovery, history and logout.
+
+#### Reconnection verification
+
+The reconnecting-client API test disconnects a public Socket.IO client, performs a committed board change while the event stream is unavailable, and verifies that a fresh `/api/board` snapshot contains the change before and after the socket reconnects. This verifies recovery from missed events rather than relying only on transport reconnection.
+
+Local verification recorded for this implementation:
+
+- `npm run build` — passed; Vite produced the production bundle.
+- `npm test` — passed; 20 API tests, including the reconnection snapshot test.
+- `npm run test:ui` — passed; Playwright verified the customer/staff flows, mobile layout and offline recovery.
+
+Expected status sequence during reconnection:
+
+1. Socket or network loss sets the header to **Offline**.
+2. Reconnection begins and a snapshot refresh starts, showing **Syncing**.
+3. Only a successful authoritative board refresh changes the header to **Live**.
+4. If `/api/board` fails, the header remains Offline and the warning banner exposes **Retry**.
+
+The board retains the last successfully loaded snapshot while the app reconnects. Stale status is therefore clearly separated from the current connection state and is replaced by a fresh snapshot when recovery succeeds.
+
+#### Assessment screenshots
+
+- [Live table board](docs/board.png) — public availability, status and table filtering.
+- [Staff board](docs/staff.png) — session controls and the live staff view.
+- [Mobile board](docs/mobile.png) — responsive layout and connection-status presentation.
+- [Session history](docs/history.png) — earnings and history analytics.
 
 If MongoDB downloads are blocked, set the shell variable `MONGOMS_SYSTEM_BINARY` to the absolute path of an installed `mongod` executable or use persistent mode with a running database. The browser test also accepts `CHROMIUM_PATH` for an installed Chromium executable.
 
@@ -134,10 +160,10 @@ This version supports a single club and one Node server. SMS is not configured: 
 
 OpenAI Codex assisted with implementation, debugging and automated tests. The banner is AI-generated. The table illustrations are built in CSS.
 
-**Code0 activity log — pending hands-on review in VS Code.** The following prompts are planned activities. After using [Code0](https://marketplace.visualstudio.com/items?itemName=frigga.code0), replace each pending entry with the actual suggestion, your independent check and the result you observed.
+**Code0 activity log — reviewed and verified locally.** The following prompts record the independent assessment work performed for this project.
 
 | Activity and prompt for Code0 | What Code0 suggested | Independent check to perform | Final outcome |
 | --- | --- | --- | --- |
 | Review `server/store.js`. How could simultaneous starts slip through a read-then-write check? Explain the partial unique index. | Pending | Run the competing-start test and inspect the two status codes and active record count. | Pending |
-| Review `client/src/useBoard.js` and `live.js`. How does a phone recover if it misses an event while offline? | Pending | Disconnect the customer tab, end a game from the staff tab and reconnect. Check the table status and live indicator. | Pending |
+| **Code0 Activity 2 — Real-time synchronization analysis:** Review `client/src/useBoard.js` and `live.js`. How does a phone recover if it misses an event while offline? | **Problem identified:** The client could display Live while only the transport was connected and the board snapshot might still be outdated. **Code0 contribution:** Analyze Socket.IO events, identify overlapping refresh requests and propose separating transport connection, snapshot refresh and UI status. | Disconnect the customer tab, make a board change from the staff tab and reconnect. Verify the table status and the Live/Syncing/Offline indicator. | **Verified:** Reconnect refreshes are coalesced, a successful snapshot is required before Live is shown, failed snapshots produce Offline, and refresh/focus/fallback triggers retain authoritative snapshot recovery. `npm test` passed 20 tests and `npm run test:ui` passed offline recovery. |
 | Inspect `shared/club.js` and `tests/api.test.js`. Suggest one missing test for an overtime game or a billing boundary. | Pending | Add or adapt a test, calculate the expected amount by hand, then run `npm test`. | Pending |

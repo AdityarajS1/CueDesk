@@ -3,45 +3,59 @@ import { io } from 'socket.io-client';
 // Snapshots are authoritative. On reconnect the event stream may have a gap.
 export function subscribe(refresh, connection) {
   const socket = io();
-  let isRefreshing = false;
+  let activeRefresh = null;
+  let refreshPending = false;
+
+  const runRefresh = async () => {
+    if (activeRefresh) {
+      refreshPending = true;
+      return activeRefresh;
+    }
+    activeRefresh = (async () => {
+      let result = false;
+      do {
+        refreshPending = false;
+        result = await refresh();
+      } while (refreshPending);
+      return result !== false;
+    })();
+    try {
+      return await activeRefresh;
+    } finally {
+      activeRefresh = null;
+    }
+  };
 
   socket.on('connect', async () => {
-    // Only surface "connected" after a successful refresh has completed
-    // so the UI shows Live only when data is fresh, not just when the transport reconnects.
-    if (!isRefreshing) connection(true);
-    await refresh();
+    // Surface Live only after the authoritative snapshot succeeds.
+    connection('syncing');
+    const succeeded = await runRefresh();
+    if (socket.connected) connection(succeeded);
   });
   socket.on('board:changed', async () => {
-    // Coalesce: if a refresh is already in flight, skip this trigger;
-    // the existing in-flight request will complete and set the flag.
-    if (isRefreshing) return;
-    isRefreshing = true;
-    try {
-      await refresh();
-    } finally {
-      isRefreshing = false;
-    }
+    connection('syncing');
+    const succeeded = await runRefresh();
+    if (socket.connected) connection(succeeded);
   });
   socket.on('disconnect', () => connection(false));
   socket.on('connect_error', () => connection(false));
 
   const online = () => {
-    if (socket.connected) connection(true);
-    else socket.connect();
+    if (socket.connected) {
+      connection('syncing');
+      runRefresh().then(succeeded => {
+        if (socket.connected) connection(succeeded);
+      });
+    } else {
+      socket.connect();
+    }
   };
   window.addEventListener('online', online);
 
-  // Guard against rapid reconnects firing parallel refreshes.
-  // When a refresh is in progress, new triggers are deferred until it finishes.
   const fallback = setInterval(async () => {
-    if (!isRefreshing) {
-      isRefreshing = true;
-      try {
-        await refresh();
-      } finally {
-        isRefreshing = false;
-      }
-    }
+    connection('syncing');
+    const succeeded = await runRefresh();
+    if (socket.connected) connection(succeeded);
   }, 30000);
 
   return () => {

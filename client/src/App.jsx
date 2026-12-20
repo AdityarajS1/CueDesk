@@ -40,7 +40,8 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
   const [message, setMessage] = useState('');
-  const { board, history, customerBookings, now, connected, error, refresh } = useBoard(historyOpen);
+  const { board, history, customerBookings, now, connected, syncing, error, refresh } =
+    useBoard(historyOpen);
   const staff = Boolean(board?.staff);
   const accountInfo = board?.account;
 
@@ -115,10 +116,12 @@ export default function App() {
       <Header {...{ staff, accountInfo, navigate, busy }} history={historyOpen && staff}
         account={() => accountInfo ? action('/logout', {}, 'Signed out') : show({ kind: 'login' })} />
       <main className="wrap">
-        {(error || (board && !connected) || (!modal && actionError)) && (
+        {(error || (board && (!connected || syncing)) || (!modal && actionError)) && (
           <div className="warning" role="alert">
             <WifiOff size={18} />
-            <span>{error || actionError || 'Live updates paused. Showing the last known status.'}</span>
+            <span>{error || actionError || (syncing
+              ? 'Syncing the latest table status…'
+              : 'Live updates paused. Showing the last known status.')}</span>
             <button onClick={refresh}><RefreshCw size={16} />Retry</button>
           </div>
         )}
@@ -130,7 +133,8 @@ export default function App() {
           ? <Suspense fallback={<div className="loading" role="status">Loading earnings analytics…</div>}>
               <History sessions={history} now={now} />
             </Suspense>
-          : <Board {...{ board, now, connected, refresh }} open={table => show({ kind: 'table', table })} />
+          : <Board {...{ board, now, connected, syncing, refresh }}
+              open={table => show({ kind: 'table', table })} />
         )}
         {board && !historyOpen && accountInfo?.type === 'customer' &&
           <BookingReceiptPanel bookings={customerBookings} now={now} />}

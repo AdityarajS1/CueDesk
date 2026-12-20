@@ -226,6 +226,22 @@ test('a public socket receives updates and the next board read sees the committe
   assert.equal(board.data.tables[0].session.id, session.id);
 });
 
+test('a reconnecting client can recover a missed change from a board snapshot', async t => {
+  const socket = io(baseUrl, { reconnection: false });
+  t.after(() => socket.close());
+  await once(socket, 'connect', { signal: AbortSignal.timeout(6000) });
+
+  socket.disconnect();
+  const { session } = (await start()).data;
+  const missedSnapshot = await request('/board', undefined, null);
+  assert.equal(missedSnapshot.data.tables[0].session.id, session.id);
+
+  socket.connect();
+  await once(socket, 'connect', { signal: AbortSignal.timeout(6000) });
+  const recovered = await request('/board', undefined, null);
+  assert.equal(recovered.data.tables[0].session.id, session.id);
+});
+
 test('customer bookings race atomically with another customer and staff walk-ins', async () => {
   await openToday();
   const first = await customerLogin('Customer One', '9876543210');

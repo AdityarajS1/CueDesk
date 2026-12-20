@@ -31,16 +31,18 @@ export function Status({ table, now, closed = false }) {
   );
 }
 
-function Hero({ tables, now, connected, clubStatus }) {
+function Hero({ tables, now, connected, syncing, clubStatus }) {
   const count = tables.filter(row => !row.session).length;
   const next = nextFinish(tables, now);
+  const status = connected ? 'Live' : syncing ? 'Syncing' : 'Offline';
+  const statusClass = connected ? 'live' : syncing ? 'live paused' : 'live offline';
   return (
     <section className="hero">
       <div className="location"><MapPin size={16} />{CLUB}</div>
       <div className="heading">
         <h1>Table availability</h1>
-        <span className={connected ? 'live' : 'live paused'}>
-          <i className="dot" />{connected ? 'Live' : 'Syncing'}
+        <span className={statusClass}>
+          <i className="dot" />{status}
         </span>
       </div>
       <p className={'club-status ' + (clubStatus.open ? 'club-open' : 'club-closed')}>
@@ -99,7 +101,7 @@ function TableCard({ table, now, staff, open, clubOpen }) {
   );
 }
 
-export default function Board({ board, connected, now, open, refresh }) {
+export default function Board({ board, connected, syncing, now, open, refresh }) {
   const [type, setType] = useState('All tables');
   const [free, setFree] = useState(false);
   const [list, setList] = useState(false);
@@ -108,7 +110,8 @@ export default function Board({ board, connected, now, open, refresh }) {
   );
   return (
     <>
-      <Hero tables={board.tables} now={now} connected={connected} clubStatus={board.clubStatus} />
+      <Hero tables={board.tables} now={now} connected={connected} syncing={syncing}
+        clubStatus={board.clubStatus} />
       <div className="toolbar">
         <TypeFilter type={type} setType={setType} tables={board.tables} />
         <div className="view-controls">

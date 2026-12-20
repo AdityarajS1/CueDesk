@@ -7,6 +7,7 @@ export function useBoard(historyOpen) {
   const [history, setHistory] = useState(null);
   const [customerBookings, setCustomerBookings] = useState(null);
   const [connected, setConnected] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState('');
   const [now, setNow] = useState(Date.now);
   const offset = useRef(0);
@@ -14,6 +15,7 @@ export function useBoard(historyOpen) {
 
   const refresh = useCallback(async () => {
     const request = ++latest.current;
+    setSyncing(true);
     try {
       const data = await api('/board');
       if (request !== latest.current) return;
@@ -37,6 +39,8 @@ export function useBoard(historyOpen) {
         setHistory(null);
         setCustomerBookings(null);
       }
+      setSyncing(false);
+      return true;
     } catch (err) {
       if (request !== latest.current) return;
       if (err.status === 401) {
@@ -44,15 +48,30 @@ export function useBoard(historyOpen) {
         setHistory(null);
       }
       setError(err.message);
+      setSyncing(false);
+      return false;
     }
   }, [historyOpen]);
 
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now() + offset.current), 1000);
-    const unsubscribe = subscribe(refresh, setConnected);
-    const offline = () => setConnected(false);
+    const unsubscribe = subscribe(refresh, status => {
+      if (status === true) {
+        setConnected(true);
+        setSyncing(false);
+      } else if (status === 'syncing') {
+        setConnected(false);
+        setSyncing(true);
+      } else {
+        setConnected(false);
+        setSyncing(false);
+      }
+    });
+    const offline = () => {
+      setConnected(false);
+      setSyncing(false);
+    };
     window.addEventListener('offline', offline);
-    window.addEventListener('online', refresh);
     window.addEventListener('focus', refresh);
     refresh();
     return () => {
@@ -60,10 +79,15 @@ export function useBoard(historyOpen) {
       clearInterval(tick);
       unsubscribe();
       window.removeEventListener('offline', offline);
-      window.removeEventListener('online', refresh);
       window.removeEventListener('focus', refresh);
     };
   }, [refresh]);
 
-  return { board, history, customerBookings, now, connected: connected && !error, error, refresh };
+  return {
+    board, history, customerBookings, now,
+    connected: connected && !error,
+    syncing,
+    error,
+    refresh
+  };
 }
