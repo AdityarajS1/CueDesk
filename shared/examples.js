@@ -1,7 +1,6 @@
 import { findTable, MINUTE } from './club.js';
 
 // Demo fixtures are relative to server time, so the board is useful on first launch.
-export const DEMO_PIN = '246810';
 
 export function exampleSessions(now) {
   function session(tableId, startedAgo, duration, completed = false) {

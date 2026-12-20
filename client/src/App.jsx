@@ -1,14 +1,15 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import {
   CircleCheck, History as HistoryIcon, LayoutGrid, LogOut, RefreshCw, UserRound, WifiOff
 } from 'lucide-react';
 import Board from './Board';
-import History from './History';
-import { Login, Modal, Receipt, TableDetails } from './Dialogs';
+import { BookingReceipt, BookingReceiptPanel, Login, Modal, Receipt, TableDetails } from './Dialogs';
 import { api } from './api';
 import { useBoard } from './useBoard';
 
-function Header({ staff, history, navigate, account, busy }) {
+const History = lazy(() => import('./History'));
+
+function Header({ staff, accountInfo, history, navigate, account, busy }) {
   return (
     <header className="topbar">
       <div className="wrap topbar-content">
@@ -20,13 +21,13 @@ function Header({ staff, history, navigate, account, busy }) {
           <button aria-current={!history ? 'page' : undefined} onClick={() => navigate(false)}>
             <LayoutGrid size={18} />Table board
           </button>
-          <button aria-current={history ? 'page' : undefined} onClick={() => navigate(true)}>
+          {staff && <button aria-current={history ? 'page' : undefined} onClick={() => navigate(true)}>
             <HistoryIcon size={19} />Session history
-          </button>
+          </button>}
         </nav>
-        <button className={staff ? 'account secondary' : 'account primary'} disabled={busy} onClick={account}>
-          {staff ? <LogOut size={17} /> : <UserRound size={17} />}
-          {staff ? 'Sign out' : 'Staff login'}
+        <button className={accountInfo ? 'account secondary' : 'account primary'} disabled={busy} onClick={account}>
+          {accountInfo ? <LogOut size={17} /> : <UserRound size={17} />}
+          {accountInfo ? 'Sign out' : 'Sign in'}
         </button>
       </div>
     </header>
@@ -39,8 +40,13 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
   const [message, setMessage] = useState('');
-  const { board, history, now, connected, error, refresh } = useBoard(historyOpen);
+  const { board, history, customerBookings, now, connected, error, refresh } = useBoard(historyOpen);
   const staff = Boolean(board?.staff);
+  const accountInfo = board?.account;
+
+  useEffect(() => {
+    if (accountInfo && modal?.kind === 'login') setModal(null);
+  }, [accountInfo, modal]);
 
   useEffect(() => {
     if (!message) return;
@@ -61,7 +67,7 @@ export default function App() {
   }
 
   function navigate(historyPage) {
-    if (historyPage && !staff) return show({ kind: 'login', history: true });
+    if (historyPage && !staff) return;
     setHistoryOpen(historyPage);
   }
 
@@ -75,21 +81,30 @@ export default function App() {
       await refresh();
       if (path.endsWith('/end')) {
         show({ kind: 'receipt', session: response.session, table: modal.table });
+      } else if (path === '/bookings') {
+        show({ kind: 'bookingReceipt', session: response.session, table: modal.table });
+      } else if (path.startsWith('/auth/') && !path.endsWith('/customer/verify')) {
+        return response;
       } else {
         if (path === '/login' && modal.history) setHistoryOpen(true);
         show(null);
         setMessage(success);
       }
+      return response;
     } catch (err) {
-      if (err.status === 401 && path !== '/login') show({ kind: 'login' });
+      if (err.status === 401 && path !== '/login' && !path.startsWith('/auth/')) show({ kind: 'login' });
       setActionError(err.message);
       if (path !== '/login') await refresh();
+      return null;
     } finally {
       setBusy(false);
     }
   }
 
-  const close = () => show(null);
+  const close = () => {
+    if (modal?.kind === 'login' && !accountInfo) return;
+    show(null);
+  };
   const current = board?.tables.find(row => row.id === modal?.table?.id);
   const changed = modal?.kind === 'table' &&
     (current?.session?.id !== modal.table.session?.id ||
@@ -97,8 +112,8 @@ export default function App() {
 
   return (
     <>
-      <Header {...{ staff, navigate, busy }} history={historyOpen && staff}
-        account={() => staff ? action('/logout', {}, 'Signed out') : show({ kind: 'login' })} />
+      <Header {...{ staff, accountInfo, navigate, busy }} history={historyOpen && staff}
+        account={() => accountInfo ? action('/logout', {}, 'Signed out') : show({ kind: 'login' })} />
       <main className="wrap">
         {(error || (board && !connected) || (!modal && actionError)) && (
           <div className="warning" role="alert">
@@ -108,15 +123,22 @@ export default function App() {
           </div>
         )}
         {!board && !error && <div className="loading" role="status">Loading tables…</div>}
-        {board && (historyOpen && staff
-          ? <History sessions={history} />
-          : <Board {...{ board, now, connected }} open={table => show({ kind: 'table', table })} />
+        {board && accountInfo?.type === 'customer' && (
+          <p className="welcome">Welcome, <strong>{accountInfo.name}</strong></p>
         )}
+        {board && (historyOpen && staff
+          ? <Suspense fallback={<div className="loading" role="status">Loading earnings analytics…</div>}>
+              <History sessions={history} now={now} />
+            </Suspense>
+          : <Board {...{ board, now, connected, refresh }} open={table => show({ kind: 'table', table })} />
+        )}
+        {board && !historyOpen && accountInfo?.type === 'customer' &&
+          <BookingReceiptPanel bookings={customerBookings} now={now} />}
       </main>
       {modal && <Modal {...{ close, busy }}>
-        {modal.kind === 'login' && <Login {...{ action, busy }} demo={board?.demo}
-          history={modal.history} error={actionError} />}
+        {modal.kind === 'login' && <Login {...{ action, busy }} error={actionError} />}
         {modal.kind === 'receipt' && <Receipt {...modal} close={close} />}
+        {modal.kind === 'bookingReceipt' && <BookingReceipt {...modal} close={close} />}
         {modal.kind === 'table' && (
           changed && !busy ? (
             <>
@@ -127,7 +149,9 @@ export default function App() {
               </button>
             </>
           ) : (
-            <TableDetails table={modal.table} {...{ now, staff, action, busy, close }} error={actionError} />
+            <TableDetails table={modal.table} now={now} staff={staff} account={accountInfo}
+              clubStatus={board.clubStatus} action={action} busy={busy} close={close}
+              openLogin={() => show({ kind: 'login' })} error={actionError} />
           )
         )}
       </Modal>}

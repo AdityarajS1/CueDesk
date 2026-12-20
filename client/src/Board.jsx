@@ -5,6 +5,7 @@ import {
 import { CLUB, TYPES, nextFinish, remainingMinutes } from '../../shared/club.js';
 import { duration, money, time } from './format';
 import TableArt from './TableArt';
+import HoursManager from './HoursManager';
 
 export function TypeFilter({ type, setType, tables }) {
   return (
@@ -19,18 +20,18 @@ export function TypeFilter({ type, setType, tables }) {
   );
 }
 
-export function Status({ table, now }) {
+export function Status({ table, now, closed = false }) {
   const late = table.session && remainingMinutes(table.session, now) <= 0;
-  const state = !table.session ? 'available' : late ? 'late' : 'playing';
+  const state = !table.session ? closed ? 'closed' : 'available' : late ? 'late' : 'playing';
   return (
     <span className={'status ' + state}>
       <i className="dot" />
-      {!table.session ? 'Available' : late ? 'Over time' : 'In play'}
+      {!table.session ? closed ? 'Closed' : 'Available' : late ? 'Over time' : 'In play'}
     </span>
   );
 }
 
-function Hero({ tables, now, connected }) {
+function Hero({ tables, now, connected, clubStatus }) {
   const count = tables.filter(row => !row.session).length;
   const next = nextFinish(tables, now);
   return (
@@ -42,6 +43,11 @@ function Hero({ tables, now, connected }) {
           <i className="dot" />{connected ? 'Live' : 'Syncing'}
         </span>
       </div>
+      <p className={'club-status ' + (clubStatus.open ? 'club-open' : 'club-closed')}>
+        <i className="dot" />{clubStatus.label}
+        {!clubStatus.open && clubStatus.nextOpenAt &&
+          <span> · Next opening {time(clubStatus.nextOpenAt)}</span>}
+      </p>
       <div className="stats">
         <span><i className="dot free" />{count} available</span>
         <span><i className="dot busy" />{tables.length - count} in play</span>
@@ -51,36 +57,49 @@ function Hero({ tables, now, connected }) {
   );
 }
 
-function TableCard({ table, now, staff, open }) {
+function TableCard({ table, now, staff, open, clubOpen }) {
   const session = table.session;
+  const reservation = table.reservations?.find(row => row.expectedEndAt > now);
   const left = session && remainingMinutes(session, now);
   return (
-    <button className="table-card" onClick={() => open(table)} aria-haspopup="dialog"
-            data-table={table.id}>
-      <span className="card-heading">
-        <strong>{table.name}</strong>
-        <Status table={table} now={now} />
-      </span>
-      <TableArt table={table} />
-      <span className="card-footer">
-        <span className="rate"><b>{money(session?.rate ?? table.rate)}</b> / hr</span>
-        {session ? (
-          <span className={'estimate' + (left <= 0 ? ' overtime' : '')}>
-            {left > 0 ? <Timer size={16} /> : <Hourglass size={16} />}
-            {left > 0 ? 'Est. ' + time(session.expectedEndAt) : 'Past expected finish'}
-          </span>
-        ) : (
-          <span className="ready"><CircleCheck size={16} />Ready to play</span>
-        )}
-      </span>
-      {staff && <span className={'action' + (session ? ' secondary' : '')}>
+    <article className="table-card" data-table={table.id}>
+      <button className="table-card-main" onClick={() => open(table)} aria-haspopup="dialog">
+        <span className="card-heading">
+          <strong>{table.name}</strong>
+          <Status table={table} now={now} closed={!clubOpen} />
+        </span>
+        <TableArt table={table} />
+        <span className="card-footer">
+          <span className="rate"><b>{money(session?.rate ?? table.rate)}</b> / hr</span>
+          {session ? (
+            <span className={'estimate' + (left <= 0 ? ' overtime' : '')}>
+              {left > 0 ? <Timer size={16} /> : <Hourglass size={16} />}
+              {left > 0 ? 'Est. ' + time(session.expectedEndAt) : 'Past expected finish'}
+            </span>
+          ) : (
+            <span className="ready"><CircleCheck size={16} />Ready to play</span>
+          )}
+        </span>
+        {reservation && <span className="reservation-note">
+          Reserved today {time(reservation.startedAt)}
+          {staff && reservation.customerName ? ` · ${reservation.customerName}` : ''}
+        </span>}
+      </button>
+      {!staff && (
+        <button className="primary wide card-book" disabled={!clubOpen}
+          onClick={() => open(table)}>
+          {clubOpen ? session ? 'Reserve later' : 'Book Now' : 'Club closed'}
+        </button>
+      )}
+      {staff && <button className={'action' + (session ? ' secondary' : '')}
+        onClick={() => open(table)}>
         {session ? 'Manage session' : 'Start session'}
-      </span>}
-    </button>
+      </button>}
+    </article>
   );
 }
 
-export default function Board({ board, connected, now, open }) {
+export default function Board({ board, connected, now, open, refresh }) {
   const [type, setType] = useState('All tables');
   const [free, setFree] = useState(false);
   const [list, setList] = useState(false);
@@ -89,7 +108,7 @@ export default function Board({ board, connected, now, open }) {
   );
   return (
     <>
-      <Hero tables={board.tables} now={now} connected={connected} />
+      <Hero tables={board.tables} now={now} connected={connected} clubStatus={board.clubStatus} />
       <div className="toolbar">
         <TypeFilter type={type} setType={setType} tables={board.tables} />
         <div className="view-controls">
@@ -103,13 +122,15 @@ export default function Board({ board, connected, now, open }) {
         </div>
       </div>
       <section aria-label="Club tables" className={list ? 'tables list' : 'tables'}>
-        {visible.map(table => <TableCard key={table.id} {...{ table, now, open }} staff={board.staff} />)}
+        {visible.map(table => <TableCard key={table.id} {...{ table, now, open }}
+          staff={board.staff} clubOpen={board.clubStatus.open} />)}
         {!visible.length && <div className="empty">
           <SearchX size={30} />
           <h2>All matching tables are in play</h2>
           <button className="secondary" onClick={() => setFree(false)}>Show occupied tables</button>
         </div>}
       </section>
+      {board.staff && <HoursManager hours={board.hours} refresh={refresh} />}
     </>
   );
 }

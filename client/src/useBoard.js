@@ -5,6 +5,7 @@ import { subscribe } from './live';
 export function useBoard(historyOpen) {
   const [board, setBoard] = useState(null);
   const [history, setHistory] = useState(null);
+  const [customerBookings, setCustomerBookings] = useState(null);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState('');
   const [now, setNow] = useState(Date.now);
@@ -22,9 +23,19 @@ export function useBoard(historyOpen) {
       setError('');
       if (historyOpen && data.staff) {
         const result = await api('/history');
-        if (request === latest.current) setHistory(result.sessions);
+        if (request === latest.current) {
+          setHistory(result.sessions);
+          setCustomerBookings(null);
+        }
+      } else if (data.account?.type === 'customer') {
+        const result = await api('/bookings/mine');
+        if (request === latest.current) {
+          setHistory(null);
+          setCustomerBookings(result.bookings);
+        }
       } else {
         setHistory(null);
+        setCustomerBookings(null);
       }
     } catch (err) {
       if (request !== latest.current) return;
@@ -54,5 +65,5 @@ export function useBoard(historyOpen) {
     };
   }, [refresh]);
 
-  return { board, history, now, connected: connected && !error, error, refresh };
+  return { board, history, customerBookings, now, connected: connected && !error, error, refresh };
 }

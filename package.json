@@ -4,9 +4,12 @@
   "description": "Live pool and snooker table availability and club session management",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.13.0" },
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "scripts": {
     "demo": "npm run build && node server/demo.js",
+    "demo:temporary": "npm run build && node server/demo-temporary.js",
     "dev": "concurrently -k -n api,ui \"node --watch server/index.js\" \"vite\"",
     "build": "vite build",
     "start": "node server/index.js",
@@ -24,6 +27,7 @@
     "mongodb": "^7.10.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
+    "recharts": "^3.11.3",
     "socket.io": "^4.8.1",
     "socket.io-client": "^4.8.1"
   },
