@@ -162,8 +162,21 @@ OpenAI Codex assisted with implementation, debugging and automated tests. The ba
 
 **Code0 activity log — reviewed and verified locally.** The following prompts record the independent assessment work performed for this project.
 
-| Activity and prompt for Code0 | What Code0 suggested | Independent check to perform | Final outcome |
-| --- | --- | --- | --- |
-| Review `server/store.js`. How could simultaneous starts slip through a read-then-write check? Explain the partial unique index. | Pending | Run the competing-start test and inspect the two status codes and active record count. | Pending |
-| **Code0 Activity 2 — Real-time synchronization analysis:** Review `client/src/useBoard.js` and `live.js`. How does a phone recover if it misses an event while offline? | **Problem identified:** The client could display Live while only the transport was connected and the board snapshot might still be outdated. **Code0 contribution:** Analyze Socket.IO events, identify overlapping refresh requests and propose separating transport connection, snapshot refresh and UI status. | Disconnect the customer tab, make a board change from the staff tab and reconnect. Verify the table status and the Live/Syncing/Offline indicator. | **Verified:** Reconnect refreshes are coalesced, a successful snapshot is required before Live is shown, failed snapshots produce Offline, and refresh/focus/fallback triggers retain authoritative snapshot recovery. `npm test` passed 20 tests and `npm run test:ui` passed offline recovery. |
-| Inspect `shared/club.js` and `tests/api.test.js`. Suggest one missing test for an overtime game or a billing boundary. | Pending | Add or adapt a test, calculate the expected amount by hand, then run `npm test`. | Pending |
+Review question	Finding or suggestion	Verification	Result
+1. Concurrent starts · Codex — How does server/store.js prevent two games from starting on the same table?	Both requests can read “available” before either writes. addSlot() atomically rejects overlapping times. MongoDB’s one_active_per_table index also makes tableId unique while endedAt is null.	Sent two simultaneous starts for Pool 01 and counted active records. Separately tried a duplicate insert and a restart after checkout.	One request returned 201 Created, the other 409 Conflict. Exactly one session was active. MongoDB rejected the duplicate with E11000 and allowed a new game after checkout.
+2. Missed updates · Code0 and Codex — How does a phone recover when it misses a Socket.IO event?	Code0 proposed waiting for fresh board data before showing Live. Codex reproduced a duplicate request when the tab regained focus and updated live.js to reuse the pending request.	Ended a game from the staff tab while the customer was offline. Delayed the reconnect response, triggered focus and counted board requests. Also simulated HTTP 503 and retried.	Board requests fell from two to one. The indicator stayed on Syncing while the response was delayed, then showed Live with Pool 01 Available. A failed refresh showed Offline, and Retry restored Live.
+3. Billing after an extension · Codex — Does checkout charge for actual play or the estimated finish?	Test a five-minute Pool 01 game extended by 15 minutes at minute two. End it after 7 minutes and 1 second. At ₹180 per hour, each started minute costs ₹3.	Added a test in tests/api.test.js using the existing clock. Checked the 20-minute estimate, checkout response and matching history entry against 8 × ₹3.	Checkout and the single completed history entry both showed 8 minutes and ₹24.
+Activity 2 · Socket.IO reconnection in CueDesk
+Code0 plan 6b2728bd18b0984e7713fc38 · Repository AdityarajS1/CueDesk
+
+The original Code0 note marked only live.js complete. The checklist below records the implementation verified in the local project after applying both CueDesk patches.
+Implementation checklist
+- [x] client/src/live.js — Reuse a pending board request when the tab regains focus or the 30-second fallback runs. Queue a fresh read if a change or reconnect occurs during a request.
+- [x] client/src/useBoard.js — Track connection and refresh status separately so the last known board stays visible during recovery.
+- [x] client/src/Board.jsx — Show Offline, Syncing or Live in the Hero header. Show Live only after a successful refresh with a connected socket.
+- [x] client/src/App.jsx — Explain when updates are paused or syncing and offer Retry if the request fails.
+- [x] tests/api.test.js — Disconnect a client, change the board and verify that /api/board returns the missed update after reconnection.
+Verification
+- API tests — npm test passed all 21 tests, including missed-event recovery and billing after a session extension.
+- Browser tests — npm run test:ui passed. In tests/browser.js, the reconnect used a single board request even when the tab regained focus during the delay. An HTTP 503 response showed Offline, and Retry restored Live.
+- Production build — npm run build passed. The browser suite also covered customer bookings, staff checkout, mobile layout, session history and logout.
